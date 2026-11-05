@@ -2,16 +2,51 @@ use std::{
     collections::HashMap,
     env,
     fs::{exists, read_to_string},
-    ops::Index,
     process::exit,
 };
 
 use min_heap::MinHeap;
 
-#[derive(PartialEq, Eq, PartialOrd, Ord, Debug)]
-struct Node {
-    weight: usize,
-    letter: char,
+#[derive(Debug)]
+enum Node {
+    Leaf {
+        letter: char,
+        weight: usize,
+    },
+    Internal {
+        weight: usize,
+        left: Box<Node>,
+        right: Box<Node>,
+    },
+}
+
+impl Node {
+    fn weight(&self) -> usize {
+        match self {
+            Node::Leaf { weight, .. } => *weight,
+            Node::Internal { weight, .. } => *weight,
+        }
+    }
+}
+
+impl PartialEq for Node {
+    fn eq(&self, other: &Self) -> bool {
+        self.weight() == other.weight()
+    }
+}
+
+impl Eq for Node {}
+
+impl Ord for Node {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        self.weight().cmp(&other.weight())
+    }
+}
+
+impl PartialOrd for Node {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
 }
 
 fn main() {
@@ -19,8 +54,7 @@ fn main() {
     let file_path = parse_args(&args);
     let content = get_file_contents(file_path);
     let heap = build_node_min_heap(content);
-
-    dbg!(heap);
+    let tree = build_huffman_tree(heap);
 }
 
 fn parse_args(args: &Vec<String>) -> &str {
@@ -50,10 +84,29 @@ fn build_node_min_heap(content: String) -> MinHeap<Node> {
     }
 
     for (letter, weight) in frequencies {
-        heap.push(Node { letter, weight });
+        heap.push(Node::Leaf { letter, weight });
     }
 
     heap
+}
+
+fn build_huffman_tree(mut heap: MinHeap<Node>) -> Option<Node> {
+    while heap.len() > 1 {
+        let left = heap.pop().unwrap();
+        let right = heap.pop().unwrap();
+
+        let weight = left.weight() + right.weight();
+
+        let parent = Node::Internal {
+            weight: weight,
+            left: Box::new(left),
+            right: Box::new(right),
+        };
+
+        heap.push(parent);
+    }
+
+    heap.pop()
 }
 
 #[cfg(test)]
@@ -66,10 +119,51 @@ mod tests {
 
         let mut heap: MinHeap<Node> = build_node_min_heap(content);
 
-        assert_eq!(heap.pop().unwrap().letter, 'c');
-        assert_eq!(heap.pop().unwrap().letter, 'd');
-        assert_eq!(heap.pop().unwrap().letter, 'b');
-        assert_eq!(heap.pop().unwrap().letter, 'r');
-        assert_eq!(heap.pop().unwrap().letter, 'a');
+        assert!(matches!(heap.pop(), Some(Node::Leaf { weight: 1, .. })));
+        assert!(matches!(heap.pop(), Some(Node::Leaf { weight: 1, .. })));
+        assert!(matches!(heap.pop(), Some(Node::Leaf { weight: 2, .. })));
+        assert!(matches!(heap.pop(), Some(Node::Leaf { weight: 2, .. })));
+        assert!(matches!(heap.pop(), Some(Node::Leaf { weight: 5, .. })));
+    }
+
+    #[test]
+    fn test_build_huffman_tree() {
+        let mut heap: MinHeap<Node> = MinHeap::new();
+        heap.push(Node::Leaf {
+            letter: 'a',
+            weight: 3,
+        });
+        heap.push(Node::Leaf {
+            letter: 'b',
+            weight: 2,
+        });
+        heap.push(Node::Leaf {
+            letter: 'c',
+            weight: 1,
+        });
+
+        let root = build_huffman_tree(heap).unwrap();
+
+        assert_eq!(root.weight(), 6);
+
+        let mut stack: Vec<&Node> = Vec::new();
+        let mut current_node: Option<&Node> = Some(&root);
+
+        while let Some(node) = current_node {
+            match node {
+                Node::Leaf { .. } => {}
+                Node::Internal {
+                    weight,
+                    left,
+                    right,
+                } => {
+                    assert_eq!(*weight, left.weight() + right.weight());
+                    stack.push(right.as_ref());
+                    stack.push(left.as_ref());
+                }
+            }
+
+            current_node = stack.pop();
+        }
     }
 }
