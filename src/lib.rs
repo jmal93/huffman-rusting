@@ -1,5 +1,5 @@
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     fs::{exists, read_to_string},
     process::exit,
 };
@@ -46,6 +46,11 @@ impl PartialOrd for Node {
     fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
         Some(self.cmp(other))
     }
+}
+
+struct Code {
+    bits: u64,
+    len: u8,
 }
 
 pub fn parse_args(args: &Vec<String>) -> &str {
@@ -98,6 +103,35 @@ pub fn build_huffman_tree(mut heap: MinHeap<Node>) -> Option<Node> {
     }
 
     heap.pop()
+}
+
+pub fn build_hashmap_characters_code(root: Node) -> HashMap<char, Code> {
+    let mut hash: HashMap<char, Code> = HashMap::new();
+    let bits: u64 = 0;
+    let len: u8 = 0;
+
+    walk(&root, bits, len, &mut hash);
+    hash
+}
+
+fn walk(n: &Node, bits: u64, len: u8, hash: &mut HashMap<char, Code>) {
+    match n {
+        Node::Leaf { letter, .. } => {
+            let c = if len == 0 {
+                Code { bits: 1, len: 0 }
+            } else {
+                Code {
+                    bits: bits,
+                    len: len,
+                }
+            };
+            hash.insert(*letter, c);
+        }
+        Node::Internal { left, right, .. } => {
+            walk(left, (bits << 1) | 0, len + 1, hash);
+            walk(right, (bits << 1) | 1, len + 1, hash);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -156,5 +190,39 @@ mod tests {
 
             current_node = stack.pop();
         }
+    }
+
+    #[test]
+    fn test_letter_to_code() {
+        let node_a = Node::Leaf {
+            letter: 'a',
+            weight: 3,
+        };
+        let node_b = Node::Leaf {
+            letter: 'b',
+            weight: 2,
+        };
+        let node_c = Node::Leaf {
+            letter: 'c',
+            weight: 1,
+        };
+        let root = Node::Internal {
+            weight: 6,
+            left: Box::new(node_a),
+            right: Box::new(Node::Internal {
+                weight: 3,
+                left: Box::new(node_c),
+                right: Box::new(node_b),
+            }),
+        };
+
+        let codes = build_hashmap_characters_code(root);
+
+        assert_eq!(codes[&'a'].bits, 0);
+        assert_eq!(codes[&'a'].len, 1);
+        assert_eq!(codes[&'c'].bits, 2);
+        assert_eq!(codes[&'c'].len, 2);
+        assert_eq!(codes[&'b'].bits, 3);
+        assert_eq!(codes[&'b'].len, 2);
     }
 }

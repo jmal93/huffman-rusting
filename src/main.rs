@@ -8,4 +8,5 @@ fn main() {
     let content = get_file_contents(file_path);
     let heap = build_node_min_heap(content);
     let tree = build_huffman_tree(heap);
+    dbg!(tree);
 }
