@@ -9,6 +9,9 @@ use min_heap::MinHeap;
 mod huffman_tree_structure;
 use huffman_tree_structure::Node;
 
+mod bit_writer;
+use bit_writer::BitWriter;
+
 pub struct Code {
     bits: u64,
     len: u8,
@@ -91,6 +94,32 @@ fn walk(n: &Node, bits: u64, len: u8, hash: &mut HashMap<char, Code>) {
         Node::Internal { left, right, .. } => {
             walk(left, (bits << 1) | 0, len + 1, hash);
             walk(right, (bits << 1) | 1, len + 1, hash);
+        }
+    }
+}
+
+fn serialize_huffman_tree(node: &Node, writer: &mut BitWriter) {
+    match node {
+        Node::Leaf { letter, .. } => {
+            writer.write_bit(true);
+
+            let mut buf = [0u8; 4];
+            let encoded = letter.encode_utf8(&mut buf);
+
+            let len = encoded.len() - 1;
+            writer.write_bit((len & 0b10) != 0);
+            writer.write_bit((len & 0b01) != 0);
+
+            for &byte in encoded.as_bytes() {
+                writer.write_byte(byte);
+            }
+        }
+
+        Node::Internal { left, right, .. } => {
+            writer.write_bit(false);
+
+            serialize_huffman_tree(left, writer);
+            serialize_huffman_tree(right, writer);
         }
     }
 }
@@ -185,5 +214,38 @@ mod tests {
         assert_eq!(codes[&'c'].len, 2);
         assert_eq!(codes[&'b'].bits, 3);
         assert_eq!(codes[&'b'].len, 2);
+    }
+
+    #[test]
+    fn test_serialize_huffman_tree() {
+        let node_a = Node::Leaf {
+            letter: 'a',
+            weight: 3,
+        };
+        let node_b = Node::Leaf {
+            letter: 'b',
+            weight: 2,
+        };
+        let node_c = Node::Leaf {
+            letter: 'c',
+            weight: 1,
+        };
+        let root = Node::Internal {
+            weight: 6,
+            left: Box::new(node_a),
+            right: Box::new(Node::Internal {
+                weight: 3,
+                left: Box::new(node_c),
+                right: Box::new(node_b),
+            }),
+        };
+        let mut bit_writer = BitWriter::new();
+
+        serialize_huffman_tree(&root, &mut bit_writer);
+        let bytes_vec = bit_writer.into_bytes();
+
+        // 35 bits
+        assert_eq!(bytes_vec.len(), 5);
+        assert_eq!(bytes_vec.last().unwrap() << 3, 0);
     }
 }
