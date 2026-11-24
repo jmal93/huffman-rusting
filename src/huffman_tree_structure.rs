@@ -1,18 +1,18 @@
 #[derive(Debug)]
 pub enum Node {
     Leaf {
-        letter: char,
-        weight: usize,
+        byte: u8,
+        weight: u64,
     },
     Internal {
-        weight: usize,
+        weight: u64,
         left: Box<Node>,
         right: Box<Node>,
     },
 }
 
 impl Node {
-    pub fn weight(&self) -> usize {
+    pub fn weight(&self) -> u64 {
         match self {
             Node::Leaf { weight, .. } => *weight,
             Node::Internal { weight, .. } => *weight,

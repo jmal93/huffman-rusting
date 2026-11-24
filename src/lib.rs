@@ -1,6 +1,7 @@
 use std::{
     collections::HashMap,
-    fs::{exists, read_to_string},
+    fs::{File, exists, read_to_string},
+    io::{self, BufReader, Read},
     process::exit,
 };
 
@@ -35,19 +36,37 @@ pub fn get_file_contents(path: &str) -> String {
     read_to_string(path).unwrap()
 }
 
-pub fn build_node_min_heap(content: String) -> MinHeap<Node> {
-    let mut heap: MinHeap<Node> = MinHeap::new();
-    let mut frequencies: HashMap<char, usize> = HashMap::new();
+fn count_frequencies(path: &str) -> io::Result<MinHeap<Node>> {
+    let file = File::open(path)?;
+    let mut reader = BufReader::new(file);
 
-    for c in content.chars() {
-        *frequencies.entry(c).or_insert(0) += 1;
+    let mut frequencies = [0u64; 256];
+    let mut buffer = [0u8; 8192];
+
+    loop {
+        let bytes_read = reader.read(&mut buffer)?;
+
+        if bytes_read == 0 {
+            break;
+        }
+
+        for &byte in &buffer[..bytes_read] {
+            frequencies[byte as usize] += 1;
+        }
     }
 
-    for (letter, weight) in frequencies {
-        heap.push(Node::Leaf { letter, weight });
+    let mut heap = MinHeap::new();
+
+    for (byte, &frequency) in frequencies.iter().enumerate() {
+        if frequency > 0 {
+            heap.push(Node::Leaf {
+                byte: byte as u8,
+                weight: frequency,
+            });
+        }
     }
 
-    heap
+    Ok(heap)
 }
 
 pub fn build_huffman_tree(mut heap: MinHeap<Node>) -> Option<Node> {
@@ -69,8 +88,8 @@ pub fn build_huffman_tree(mut heap: MinHeap<Node>) -> Option<Node> {
     heap.pop()
 }
 
-pub fn build_hashmap_characters_code(root: Node) -> HashMap<char, Code> {
-    let mut hash: HashMap<char, Code> = HashMap::new();
+pub fn build_hashmap_characters_code(root: Node) -> HashMap<u8, Code> {
+    let mut hash: HashMap<u8, Code> = HashMap::new();
     let bits: u64 = 0;
     let len: u8 = 0;
 
@@ -78,9 +97,9 @@ pub fn build_hashmap_characters_code(root: Node) -> HashMap<char, Code> {
     hash
 }
 
-fn walk(n: &Node, bits: u64, len: u8, hash: &mut HashMap<char, Code>) {
+fn walk(n: &Node, bits: u64, len: u8, hash: &mut HashMap<u8, Code>) {
     match n {
-        Node::Leaf { letter, .. } => {
+        Node::Leaf { byte, .. } => {
             let c = if len == 0 {
                 Code { bits: 1, len: 0 }
             } else {
@@ -89,7 +108,7 @@ fn walk(n: &Node, bits: u64, len: u8, hash: &mut HashMap<char, Code>) {
                     len: len,
                 }
             };
-            hash.insert(*letter, c);
+            hash.insert(*byte, c);
         }
         Node::Internal { left, right, .. } => {
             walk(left, (bits << 1) | 0, len + 1, hash);
@@ -100,19 +119,10 @@ fn walk(n: &Node, bits: u64, len: u8, hash: &mut HashMap<char, Code>) {
 
 fn serialize_huffman_tree(node: &Node, writer: &mut BitWriter) {
     match node {
-        Node::Leaf { letter, .. } => {
+        Node::Leaf { byte, .. } => {
             writer.write_bit(true);
 
-            let mut buf = [0u8; 4];
-            let encoded = letter.encode_utf8(&mut buf);
-
-            let len = encoded.len() - 1;
-            writer.write_bit((len & 0b10) != 0);
-            writer.write_bit((len & 0b01) != 0);
-
-            for &byte in encoded.as_bytes() {
-                writer.write_byte(byte);
-            }
+            writer.write_byte(*byte);
         }
 
         Node::Internal { left, right, .. } => {
@@ -129,31 +139,29 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_build_min_heap() {
-        let content: String = "abracadabra".to_owned();
+    fn test_count_frequencies() {
+        let path = "teste.txt";
 
-        let mut heap: MinHeap<Node> = build_node_min_heap(content);
+        let mut heap = count_frequencies(path).unwrap();
 
-        assert!(matches!(heap.pop(), Some(Node::Leaf { weight: 1, .. })));
-        assert!(matches!(heap.pop(), Some(Node::Leaf { weight: 1, .. })));
-        assert!(matches!(heap.pop(), Some(Node::Leaf { weight: 2, .. })));
-        assert!(matches!(heap.pop(), Some(Node::Leaf { weight: 2, .. })));
-        assert!(matches!(heap.pop(), Some(Node::Leaf { weight: 5, .. })));
+        assert_eq!(heap.pop().unwrap().weight(), 1);
+        assert_eq!(heap.pop().unwrap().weight(), 2);
+        assert_eq!(heap.pop().unwrap().weight(), 3);
     }
 
     #[test]
     fn test_build_huffman_tree() {
         let mut heap: MinHeap<Node> = MinHeap::new();
         heap.push(Node::Leaf {
-            letter: 'a',
+            byte: b'a',
             weight: 3,
         });
         heap.push(Node::Leaf {
-            letter: 'b',
+            byte: b'b',
             weight: 2,
         });
         heap.push(Node::Leaf {
-            letter: 'c',
+            byte: b'c',
             weight: 1,
         });
 
@@ -185,15 +193,15 @@ mod tests {
     #[test]
     fn test_letter_to_code() {
         let node_a = Node::Leaf {
-            letter: 'a',
+            byte: b'a',
             weight: 3,
         };
         let node_b = Node::Leaf {
-            letter: 'b',
+            byte: b'b',
             weight: 2,
         };
         let node_c = Node::Leaf {
-            letter: 'c',
+            byte: b'c',
             weight: 1,
         };
         let root = Node::Internal {
@@ -208,26 +216,26 @@ mod tests {
 
         let codes = build_hashmap_characters_code(root);
 
-        assert_eq!(codes[&'a'].bits, 0);
-        assert_eq!(codes[&'a'].len, 1);
-        assert_eq!(codes[&'c'].bits, 2);
-        assert_eq!(codes[&'c'].len, 2);
-        assert_eq!(codes[&'b'].bits, 3);
-        assert_eq!(codes[&'b'].len, 2);
+        assert_eq!(codes[&b'a'].bits, 0);
+        assert_eq!(codes[&b'a'].len, 1);
+        assert_eq!(codes[&b'c'].bits, 2);
+        assert_eq!(codes[&b'c'].len, 2);
+        assert_eq!(codes[&b'b'].bits, 3);
+        assert_eq!(codes[&b'b'].len, 2);
     }
 
     #[test]
     fn test_serialize_huffman_tree() {
         let node_a = Node::Leaf {
-            letter: 'a',
+            byte: b'a',
             weight: 3,
         };
         let node_b = Node::Leaf {
-            letter: 'b',
+            byte: b'b',
             weight: 2,
         };
         let node_c = Node::Leaf {
-            letter: 'c',
+            byte: b'c',
             weight: 1,
         };
         let root = Node::Internal {
@@ -244,8 +252,8 @@ mod tests {
         serialize_huffman_tree(&root, &mut bit_writer);
         let bytes_vec = bit_writer.into_bytes();
 
-        // 35 bits
-        assert_eq!(bytes_vec.len(), 5);
-        assert_eq!(bytes_vec.last().unwrap() << 3, 0);
+        // 29 bits
+        assert_eq!(bytes_vec.len(), 4);
+        assert_eq!(bytes_vec.last().unwrap() << 5, 0);
     }
 }
