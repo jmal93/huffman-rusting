@@ -1,54 +1,15 @@
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashMap,
     fs::{exists, read_to_string},
     process::exit,
 };
 
 use min_heap::MinHeap;
 
-#[derive(Debug)]
-pub enum Node {
-    Leaf {
-        letter: char,
-        weight: usize,
-    },
-    Internal {
-        weight: usize,
-        left: Box<Node>,
-        right: Box<Node>,
-    },
-}
+mod huffman_tree_structure;
+use huffman_tree_structure::Node;
 
-impl Node {
-    fn weight(&self) -> usize {
-        match self {
-            Node::Leaf { weight, .. } => *weight,
-            Node::Internal { weight, .. } => *weight,
-        }
-    }
-}
-
-impl PartialEq for Node {
-    fn eq(&self, other: &Self) -> bool {
-        self.weight() == other.weight()
-    }
-}
-
-impl Eq for Node {}
-
-impl Ord for Node {
-    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
-        self.weight().cmp(&other.weight())
-    }
-}
-
-impl PartialOrd for Node {
-    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
-        Some(self.cmp(other))
-    }
-}
-
-struct Code {
+pub struct Code {
     bits: u64,
     len: u8,
 }
