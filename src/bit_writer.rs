@@ -1,39 +1,53 @@
-pub struct BitWriter {
-    bytes: Vec<u8>,
+use std::io::{self, Write};
+
+pub struct BitWriter<W: Write> {
+    output: W,
+    buffer: u8,
     bit_count: usize,
 }
 
-impl BitWriter {
-    pub fn new() -> Self {
+impl<W: Write> BitWriter<W> {
+    pub fn new(output: W) -> Self {
         Self {
-            bytes: Vec::new(),
-            bit_count: 0,
+            output,
+            buffer: 0,
+            bit_count: 0
         }
     }
 
-    pub fn write_bit(&mut self, bit: bool) {
-        let offset = self.bit_count % 8;
-
-        if offset == 0 {
-            self.bytes.push(0);
-        }
-
+    pub fn write_bit(&mut self, bit: bool) -> io::Result<()> {
         if bit {
-            let last = self.bytes.last_mut().unwrap();
-            *last |= 1 << (7 - offset);
+            self.buffer |= 1 << (7 - self.bit_count);
         }
 
         self.bit_count += 1;
-    }
 
-    pub fn write_byte(&mut self, byte: u8) {
-        for i in (0..8).rev() {
-            self.write_bit((byte >> i) & 1 != 0);
+        if self.bit_count == 8 {
+            self.output.write_all(&[self.buffer]);
+
+            self.buffer = 0;
+            self.bit_count = 0;
         }
+
+        Ok(())
     }
 
-    pub fn into_bytes(self) -> Vec<u8> {
-        self.bytes
+    pub fn write_byte(&mut self, byte: u8) -> io::Result<()> {
+        for i in (0..8).rev() {
+            self.write_bit((byte >> i) & 1 != 0)?;
+        }
+
+        Ok(())
+    }
+
+    pub fn finish(mut self) -> io::Result<W> {
+        if self.bit_count > 0 {
+            self.output.write_all(&[self.buffer])?;
+        }
+
+        self.output.flush()?;
+
+        Ok(self.output)
     }
 }
 
@@ -43,25 +57,24 @@ mod tests {
 
     #[test]
     fn test_write_bit() {
-        let mut bit_writer = BitWriter::new();
+        let mut bit_writer = BitWriter::new(Vec::new());
 
         bit_writer.write_bit(true);
         bit_writer.write_bit(false);
         bit_writer.write_bit(true);
 
         assert_eq!(bit_writer.bit_count, 3);
-        assert_eq!(bit_writer.bytes.len(), 1);
-        assert_eq!(bit_writer.bytes[0], 160);
+        assert_eq!(bit_writer.buffer, 160);
     }
 
     #[test]
     fn test_write_byte() {
-        let mut bit_writer = BitWriter::new();
+        let mut bit_writer = BitWriter::new(Vec::new());
 
         bit_writer.write_byte(0xF8);
 
-        assert_eq!(bit_writer.bit_count, 8);
-        assert_eq!(bit_writer.bytes.len(), 1);
-        assert_eq!(bit_writer.bytes[0], 0xF8);
+        assert_eq!(bit_writer.bit_count, 0);
+        assert_eq!(bit_writer.buffer, 0);
+        assert_eq!(bit_writer.output.pop().unwrap(), 0xF8);
     }
 }

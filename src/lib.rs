@@ -1,8 +1,5 @@
 use std::{
-    collections::HashMap,
-    fs::{File, exists, read_to_string},
-    io::{self, BufReader, Read},
-    process::exit,
+    collections::HashMap, fs::{File, exists, read_to_string}, io::{self, BufReader, Read}, process::exit
 };
 
 use min_heap::MinHeap;
@@ -117,11 +114,10 @@ fn walk(n: &Node, bits: u64, len: u8, hash: &mut HashMap<u8, Code>) {
     }
 }
 
-fn serialize_huffman_tree(node: &Node, writer: &mut BitWriter) {
+fn serialize_huffman_tree<W: io::Write>(node: &Node, writer: &mut BitWriter<W>) -> io::Result<()> {
     match node {
         Node::Leaf { byte, .. } => {
-            writer.write_bit(true);
-
+            writer.write_bit(true)?;
             writer.write_byte(*byte);
         }
 
@@ -132,6 +128,8 @@ fn serialize_huffman_tree(node: &Node, writer: &mut BitWriter) {
             serialize_huffman_tree(right, writer);
         }
     }
+
+    Ok(())
 }
 
 #[cfg(test)]
@@ -247,10 +245,10 @@ mod tests {
                 right: Box::new(node_b),
             }),
         };
-        let mut bit_writer = BitWriter::new();
+        let mut bit_writer = BitWriter::new(Vec::new());
 
         serialize_huffman_tree(&root, &mut bit_writer);
-        let bytes_vec = bit_writer.into_bytes();
+        let bytes_vec = bit_writer.finish().unwrap();
 
         // 29 bits
         assert_eq!(bytes_vec.len(), 4);
