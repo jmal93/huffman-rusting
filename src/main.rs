@@ -4,6 +4,5 @@ use huffman::*;
 
 fn main() {
     let args: Vec<String> = env::args().collect();
-    let file_path = parse_args(&args);
-    let content = get_file_contents(file_path);
+    let _ = compress(&args[0], &args[1]);
 }

@@ -23,7 +23,7 @@ impl<W: Write> BitWriter<W> {
         self.bit_count += 1;
 
         if self.bit_count == 8 {
-            self.output.write_all(&[self.buffer]);
+            let _ = self.output.write_all(&[self.buffer]);
 
             self.buffer = 0;
             self.bit_count = 0;

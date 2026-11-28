@@ -1,5 +1,5 @@
 use std::{
-    collections::HashMap, fs::{File, exists, read_to_string}, io::{self, BufReader, Read}, process::exit
+    collections::HashMap, fs::{File, exists, read_to_string}, io::{self, BufReader, BufWriter, Read}, process::exit
 };
 
 use min_heap::MinHeap;
@@ -85,7 +85,7 @@ pub fn build_huffman_tree(mut heap: MinHeap<Node>) -> Option<Node> {
     heap.pop()
 }
 
-pub fn build_hashmap_characters_code(root: Node) -> HashMap<u8, Code> {
+pub fn build_hashmap_characters_code_from_huffman_tree(root: Node) -> HashMap<u8, Code> {
     let mut hash: HashMap<u8, Code> = HashMap::new();
     let bits: u64 = 0;
     let len: u8 = 0;
@@ -129,6 +129,41 @@ fn serialize_huffman_tree<W: io::Write>(node: &Node, writer: &mut BitWriter<W>) 
         }
     }
 
+    Ok(())
+}
+
+pub fn compress(input_path: &str, output_path: &str) -> io::Result<()> {
+    let frequencies = count_frequencies(input_path)?;
+    let tree = build_huffman_tree(frequencies).unwrap();
+    let codes = build_hashmap_characters_code_from_huffman_tree(tree);
+
+    let input = File::open(input_path)?;
+    let mut reader = BufReader::new(input);
+
+    let output = File::create(output_path)?;
+    let output = BufWriter::new(output);
+
+    let mut writer = BitWriter::new(output);
+    let mut buffer = [0u8; 8192];
+
+    loop {
+        let n = reader.read(&mut buffer)?;
+
+        if n == 0 {
+            break;
+        }
+
+        for &byte in &buffer[..n] {
+            let code = &codes[&byte];
+
+            for i in (0..code.len).rev() {
+                let bit = ((code.bits >> i) & 1) != 0;
+                writer.write_bit(bit)?;
+            }
+        }
+    }
+
+    writer.finish();
     Ok(())
 }
 
@@ -212,7 +247,7 @@ mod tests {
             }),
         };
 
-        let codes = build_hashmap_characters_code(root);
+        let codes = build_hashmap_characters_code_from_huffman_tree(root);
 
         assert_eq!(codes[&b'a'].bits, 0);
         assert_eq!(codes[&b'a'].len, 1);
