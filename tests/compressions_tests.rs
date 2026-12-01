@@ -18,6 +18,51 @@ impl Drop for TestFiles {
     }
 }
 
+struct TestBitReader<R: Read> {
+    input: R,
+    buffer: u8,
+    bits_remaining: u8,
+}
+
+impl<R: Read> TestBitReader<R> {
+    fn new(input: R) -> Self {
+        TestBitReader {
+            input,
+            buffer: 0,
+            bits_remaining: 0,
+        }
+    }
+
+    fn read_bit(&mut self) -> std::io::Result<bool> {
+        if self.bits_remaining == 0 {
+            let mut byte = [0u8; 1];
+
+            self.input.read_exact(&mut byte)?;
+
+            self.buffer = byte[0];
+            self.bits_remaining = 8;
+        }
+
+        self.bits_remaining -= 1;
+
+        Ok((self.buffer >> self.bits_remaining) & 1 != 0)
+    }
+
+    fn read_bits(&mut self, num: usize) -> std::io::Result<u8> {
+        let mut byte = 0u8;
+
+        for _ in 0..num {
+            byte = (byte << 1) | u8::from(self.read_bit()?);
+        }
+
+        Ok(byte)
+    }
+
+    fn read_byte(&mut self) -> std::io::Result<u8> {
+        Ok(self.read_bits(8)?)
+    }
+}
+
 #[test]
 fn file_aaabbc() -> std::io::Result<()> {
     let input_file = "test_aaabbc.txt";
@@ -31,13 +76,10 @@ fn file_aaabbc() -> std::io::Result<()> {
     compress(input_file, output_file)?;
 
     let compressed_file = File::open(output_file)?;
-    let mut reader = BufReader::new(compressed_file);
-    let mut buffer = [0u8; 1];
+    let mut reader = TestBitReader::new(BufReader::new(compressed_file));
 
-    reader.read(&mut buffer)?;
-    assert_eq!(buffer[0], 0b0001_1111);
-    reader.read(&mut buffer)?;
-    assert_eq!(buffer[0], 0 as u8);
+    assert_eq!(reader.read_byte()?, 0b0001_1111);
+    assert_eq!(reader.read_byte()?, 0 as u8);
 
     Ok(())
 }
@@ -63,67 +105,36 @@ fn big_file() -> std::io::Result<()> {
     compress(input_file, output_file)?;
 
     let compressed_file = File::open(output_file)?;
-    let mut reader = BufReader::new(compressed_file);
-    let mut buffer = [0u8; 1];
+    let mut reader = TestBitReader::new(BufReader::new(compressed_file));
 
     // a
-    for _ in 0..2 {
-        reader.read(&mut buffer)?;
-        assert_eq!(buffer[0], 0b1100_1100);
+    for _ in 0..5 {
+        assert_eq!(reader.read_bits(4)?, 0b0000_1100);
     }
 
-    // b - a
-    reader.read(&mut buffer)?;
-    assert_eq!(buffer[0], 0b1100_1101);
-
     // b
-    for _ in 0..4 {
-        reader.read(&mut buffer)?;
-        assert_eq!(buffer[0], 0b1101_1101);
+    for _ in 0..9 {
+        assert_eq!(reader.read_bits(4)?, 0b0000_1101);
     }
 
     // c
-    reader.read(&mut buffer)?;
-    assert_eq!(buffer[0], 0b1001_0010);
-    reader.read(&mut buffer)?;
-    assert_eq!(buffer[0], 0b0100_1001);
-    reader.read(&mut buffer)?;
-    assert_eq!(buffer[0], 0b0010_0100);
-    reader.read(&mut buffer)?;
-    assert_eq!(buffer[0], 0b1001_0010);
-
-    // c - d
-    reader.read(&mut buffer)?;
-    assert_eq!(buffer[0], 0b0100_1011);
-
-    // d
-    reader.read(&mut buffer)?;
-    assert_eq!(buffer[0], 0b0110_1101);
-    reader.read(&mut buffer)?;
-    assert_eq!(buffer[0], 0b1011_0110);
-    reader.read(&mut buffer)?;
-    assert_eq!(buffer[0], 0b1101_1011);
-    reader.read(&mut buffer)?;
-    assert_eq!(buffer[0], 0b0110_1101);
-
-    // d - e
-    reader.read(&mut buffer)?;
-    assert_eq!(buffer[0], 0b1011_1111);
-
-    // e
-    for _ in 0..5 {
-        reader.read(&mut buffer)?;
-        assert_eq!(buffer[0], 0b1111_1111);
+    for _ in 0..12 {
+        assert_eq!(reader.read_bits(3)?, 0b0000_0100);
     }
 
-    // e - f
-    reader.read(&mut buffer)?;
-    assert_eq!(buffer[0], 0b1110_0000);
+    // d
+    for _ in 0..13 {
+        assert_eq!(reader.read_bits(3)?, 0b0000_0101);
+    }
+
+    // e
+    for _ in 0..16 {
+        assert_eq!(reader.read_bits(3)?, 0b0000_0111);
+    }
 
     // f
-    for _ in 0..5 {
-        reader.read(&mut buffer)?;
-        assert_eq!(buffer[0], 0b0000_0000);
+    for _ in 0..45 {
+        assert_eq!(reader.read_bits(1)?, 0b0000_0000);
     }
 
     Ok(())
