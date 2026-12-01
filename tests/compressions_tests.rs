@@ -78,8 +78,23 @@ fn file_aaabbc() -> std::io::Result<()> {
     let compressed_file = File::open(output_file)?;
     let mut reader = TestBitReader::new(BufReader::new(compressed_file));
 
-    assert_eq!(reader.read_byte()?, 0b0001_1111);
-    assert_eq!(reader.read_byte()?, 0 as u8);
+    // huffman tree
+    assert_eq!(reader.read_bits(2)?, 0b0000_0001);
+    assert_eq!(reader.read_byte()?, 0b0110_0001);
+    assert_eq!(reader.read_bits(2)?, 0b0000_0001);
+    assert_eq!(reader.read_byte()?, 0b0110_0011);
+    assert_eq!(reader.read_bits(1)?, 0b0000_0001);
+    assert_eq!(reader.read_byte()?, 0b0110_0010);
+
+    for _ in 0..3 {
+        assert_eq!(reader.read_bits(1)?, 0);
+    }
+
+    for _ in 0..2 {
+        assert_eq!(reader.read_bits(2)?, 0b11);
+    }
+
+    assert_eq!(reader.read_bits(2)?, 0b10);
 
     Ok(())
 }
@@ -107,34 +122,48 @@ fn big_file() -> std::io::Result<()> {
     let compressed_file = File::open(output_file)?;
     let mut reader = TestBitReader::new(BufReader::new(compressed_file));
 
+    //huffman tree
+    assert_eq!(reader.read_bits(2)?, 0b01);
+    assert_eq!(reader.read_byte()?, 0b0110_0110);
+    assert_eq!(reader.read_bits(3)?, 0b001);
+    assert_eq!(reader.read_byte()?, 0b0110_0011);
+    assert_eq!(reader.read_bits(1)?, 0b1);
+    assert_eq!(reader.read_byte()?, 0b0110_0100);
+    assert_eq!(reader.read_bits(3)?, 0b001);
+    assert_eq!(reader.read_byte()?, 0b0110_0001);
+    assert_eq!(reader.read_bits(1)?, 0b1);
+    assert_eq!(reader.read_byte()?, 0b0110_0010);
+    assert_eq!(reader.read_bits(1)?, 0b1);
+    assert_eq!(reader.read_byte()?, 0b0110_0101);
+
     // a
     for _ in 0..5 {
-        assert_eq!(reader.read_bits(4)?, 0b0000_1100);
+        assert_eq!(reader.read_bits(4)?, 0b1100);
     }
 
     // b
     for _ in 0..9 {
-        assert_eq!(reader.read_bits(4)?, 0b0000_1101);
+        assert_eq!(reader.read_bits(4)?, 0b1101);
     }
 
     // c
     for _ in 0..12 {
-        assert_eq!(reader.read_bits(3)?, 0b0000_0100);
+        assert_eq!(reader.read_bits(3)?, 0b100);
     }
 
     // d
     for _ in 0..13 {
-        assert_eq!(reader.read_bits(3)?, 0b0000_0101);
+        assert_eq!(reader.read_bits(3)?, 0b101);
     }
 
     // e
     for _ in 0..16 {
-        assert_eq!(reader.read_bits(3)?, 0b0000_0111);
+        assert_eq!(reader.read_bits(3)?, 0b111);
     }
 
     // f
     for _ in 0..45 {
-        assert_eq!(reader.read_bits(1)?, 0b0000_0000);
+        assert_eq!(reader.read_bits(1)?, 0b0);
     }
 
     Ok(())

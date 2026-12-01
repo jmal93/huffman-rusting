@@ -85,7 +85,7 @@ pub fn build_huffman_tree(mut heap: MinHeap<Node>) -> Option<Node> {
     heap.pop()
 }
 
-pub fn build_hashmap_characters_code_from_huffman_tree(root: Node) -> HashMap<u8, Code> {
+pub fn build_hashmap_characters_code_from_huffman_tree(root: &Node) -> HashMap<u8, Code> {
     let mut hash: HashMap<u8, Code> = HashMap::new();
     let bits: u64 = 0;
     let len: u8 = 0;
@@ -118,14 +118,14 @@ fn serialize_huffman_tree<W: io::Write>(node: &Node, writer: &mut BitWriter<W>) 
     match node {
         Node::Leaf { byte, .. } => {
             writer.write_bit(true)?;
-            writer.write_byte(*byte);
+            writer.write_byte(*byte)?;
         }
 
         Node::Internal { left, right, .. } => {
-            writer.write_bit(false);
+            let _ = writer.write_bit(false);
 
-            serialize_huffman_tree(left, writer);
-            serialize_huffman_tree(right, writer);
+            let _ = serialize_huffman_tree(left, writer);
+            let _ = serialize_huffman_tree(right, writer);
         }
     }
 
@@ -135,7 +135,7 @@ fn serialize_huffman_tree<W: io::Write>(node: &Node, writer: &mut BitWriter<W>) 
 pub fn compress(input_path: &str, output_path: &str) -> io::Result<()> {
     let frequencies = count_frequencies(input_path)?;
     let tree = build_huffman_tree(frequencies).unwrap();
-    let codes = build_hashmap_characters_code_from_huffman_tree(tree);
+    let codes = build_hashmap_characters_code_from_huffman_tree(&tree);
 
     let input = File::open(input_path)?;
     let mut reader = BufReader::new(input);
@@ -145,6 +145,8 @@ pub fn compress(input_path: &str, output_path: &str) -> io::Result<()> {
 
     let mut writer = BitWriter::new(output);
     let mut buffer = [0u8; 8192];
+
+    serialize_huffman_tree(&tree, &mut writer)?;
 
     loop {
         let n = reader.read(&mut buffer)?;
@@ -163,7 +165,7 @@ pub fn compress(input_path: &str, output_path: &str) -> io::Result<()> {
         }
     }
 
-    writer.finish();
+    writer.finish()?;
     Ok(())
 }
 
@@ -247,7 +249,7 @@ mod tests {
             }),
         };
 
-        let codes = build_hashmap_characters_code_from_huffman_tree(root);
+        let codes = build_hashmap_characters_code_from_huffman_tree(&root);
 
         assert_eq!(codes[&b'a'].bits, 0);
         assert_eq!(codes[&b'a'].len, 1);
