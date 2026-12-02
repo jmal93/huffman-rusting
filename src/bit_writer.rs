@@ -59,9 +59,9 @@ mod tests {
     fn test_write_bit() {
         let mut bit_writer = BitWriter::new(Vec::new());
 
-        bit_writer.write_bit(true);
-        bit_writer.write_bit(false);
-        bit_writer.write_bit(true);
+        let _ = bit_writer.write_bit(true);
+        let _ = bit_writer.write_bit(false);
+        let _ = bit_writer.write_bit(true);
 
         assert_eq!(bit_writer.bit_count, 3);
         assert_eq!(bit_writer.buffer, 160);
@@ -71,7 +71,7 @@ mod tests {
     fn test_write_byte() {
         let mut bit_writer = BitWriter::new(Vec::new());
 
-        bit_writer.write_byte(0xF8);
+        let _ = bit_writer.write_byte(0xF8);
 
         assert_eq!(bit_writer.bit_count, 0);
         assert_eq!(bit_writer.buffer, 0);

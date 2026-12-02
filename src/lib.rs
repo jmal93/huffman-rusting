@@ -1,5 +1,7 @@
 use std::{
-    collections::HashMap, fs::{File, exists, read_to_string}, io::{self, BufReader, BufWriter, Read}, process::exit
+    collections::HashMap,
+    fs::File,
+    io::{self, BufReader, BufWriter, Read, Seek},
 };
 
 use min_heap::MinHeap;
@@ -10,33 +12,34 @@ use huffman_tree_structure::Node;
 mod bit_writer;
 use bit_writer::BitWriter;
 
-pub struct Code {
+struct Code {
     bits: u64,
     len: u8,
 }
 
-pub fn parse_args(args: &Vec<String>) -> &str {
-    if args.len() < 2 {
-        println!("Input the filepath");
-        exit(2);
-    }
+pub fn compress(input_path: &str, output_path: &str) -> io::Result<()> {
+    let input = File::open(input_path)?;
+    let mut input_file_reader = BufReader::new(input);
 
-    &args[1]
+    let frequencies = count_frequencies(&mut input_file_reader)?;
+    let tree = build_huffman_tree(frequencies).unwrap();
+    let codes = build_hashmap_characters_code_from_huffman_tree(&tree);
+
+    let output = File::create(output_path)?;
+    let output = BufWriter::new(output);
+
+    input_file_reader.rewind()?;
+    let mut output_file_writer = BitWriter::new(output);
+
+    write_serialized_huffman_tree(&tree, &mut output_file_writer)?;
+
+    write_compressed_bytes(&mut input_file_reader, &mut output_file_writer, codes)?;
+
+    output_file_writer.finish()?;
+    Ok(())
 }
 
-pub fn get_file_contents(path: &str) -> String {
-    if !exists(path).unwrap() {
-        println!("File does not exists");
-        exit(2);
-    }
-
-    read_to_string(path).unwrap()
-}
-
-fn count_frequencies(path: &str) -> io::Result<MinHeap<Node>> {
-    let file = File::open(path)?;
-    let mut reader = BufReader::new(file);
-
+fn count_frequencies(reader: &mut impl Read) -> io::Result<MinHeap<Node>> {
     let mut frequencies = [0u64; 256];
     let mut buffer = [0u8; 8192];
 
@@ -66,7 +69,7 @@ fn count_frequencies(path: &str) -> io::Result<MinHeap<Node>> {
     Ok(heap)
 }
 
-pub fn build_huffman_tree(mut heap: MinHeap<Node>) -> Option<Node> {
+fn build_huffman_tree(mut heap: MinHeap<Node>) -> Option<Node> {
     while heap.len() > 1 {
         let left = heap.pop().unwrap();
         let right = heap.pop().unwrap();
@@ -85,7 +88,7 @@ pub fn build_huffman_tree(mut heap: MinHeap<Node>) -> Option<Node> {
     heap.pop()
 }
 
-pub fn build_hashmap_characters_code_from_huffman_tree(root: &Node) -> HashMap<u8, Code> {
+fn build_hashmap_characters_code_from_huffman_tree(root: &Node) -> HashMap<u8, Code> {
     let mut hash: HashMap<u8, Code> = HashMap::new();
     let bits: u64 = 0;
     let len: u8 = 0;
@@ -114,7 +117,10 @@ fn walk(n: &Node, bits: u64, len: u8, hash: &mut HashMap<u8, Code>) {
     }
 }
 
-fn serialize_huffman_tree<W: io::Write>(node: &Node, writer: &mut BitWriter<W>) -> io::Result<()> {
+fn write_serialized_huffman_tree<W: io::Write>(
+    node: &Node,
+    writer: &mut BitWriter<W>,
+) -> io::Result<()> {
     match node {
         Node::Leaf { byte, .. } => {
             writer.write_bit(true)?;
@@ -124,30 +130,20 @@ fn serialize_huffman_tree<W: io::Write>(node: &Node, writer: &mut BitWriter<W>) 
         Node::Internal { left, right, .. } => {
             let _ = writer.write_bit(false);
 
-            let _ = serialize_huffman_tree(left, writer);
-            let _ = serialize_huffman_tree(right, writer);
+            let _ = write_serialized_huffman_tree(left, writer);
+            let _ = write_serialized_huffman_tree(right, writer);
         }
     }
 
     Ok(())
 }
 
-pub fn compress(input_path: &str, output_path: &str) -> io::Result<()> {
-    let frequencies = count_frequencies(input_path)?;
-    let tree = build_huffman_tree(frequencies).unwrap();
-    let codes = build_hashmap_characters_code_from_huffman_tree(&tree);
-
-    let input = File::open(input_path)?;
-    let mut reader = BufReader::new(input);
-
-    let output = File::create(output_path)?;
-    let output = BufWriter::new(output);
-
-    let mut writer = BitWriter::new(output);
+fn write_compressed_bytes(
+    reader: &mut impl Read,
+    writer: &mut BitWriter<impl std::io::Write>,
+    codes: HashMap<u8, Code>,
+) -> io::Result<()> {
     let mut buffer = [0u8; 8192];
-
-    serialize_huffman_tree(&tree, &mut writer)?;
-
     loop {
         let n = reader.read(&mut buffer)?;
 
@@ -164,8 +160,6 @@ pub fn compress(input_path: &str, output_path: &str) -> io::Result<()> {
             }
         }
     }
-
-    writer.finish()?;
     Ok(())
 }
 
@@ -175,9 +169,32 @@ mod tests {
 
     #[test]
     fn test_count_frequencies() {
-        let path = "teste.txt";
+        struct TestReader {
+            buffer: Vec<u8>,
+        }
 
-        let mut heap = count_frequencies(path).unwrap();
+        impl TestReader {
+            fn new(v: Vec<u8>) -> Self {
+                TestReader { buffer: v }
+            }
+        }
+
+        impl Read for TestReader {
+            fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+                let item = self.buffer.pop();
+                match item {
+                    Some(result) => {
+                        buf[0] = result;
+                        Ok(1 as usize)
+                    }
+                    None => Ok(0 as usize),
+                }
+            }
+        }
+
+        let mut test_reader = TestReader::new(vec![b'a', b'a', b'a', b'b', b'b', b'c']);
+
+        let mut heap = count_frequencies(&mut test_reader).unwrap();
 
         assert_eq!(heap.pop().unwrap().weight(), 1);
         assert_eq!(heap.pop().unwrap().weight(), 2);
@@ -284,7 +301,7 @@ mod tests {
         };
         let mut bit_writer = BitWriter::new(Vec::new());
 
-        serialize_huffman_tree(&root, &mut bit_writer);
+        let _ = write_serialized_huffman_tree(&root, &mut bit_writer);
         let bytes_vec = bit_writer.finish().unwrap();
 
         // 29 bits
