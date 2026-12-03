@@ -1,7 +1,7 @@
 use std::env;
 use std::process;
 
-use huffman::*;
+use huffman::compress;
 
 enum Process {
     Compress,
