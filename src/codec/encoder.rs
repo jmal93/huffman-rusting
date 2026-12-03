@@ -1,17 +1,18 @@
 use std::{
     fs::File,
     io::{BufReader, BufWriter, Read, Result, Seek, Write},
+    path::Path,
 };
 
 use crate::{
-    io::bit_writer::BitWriter,
     huffman::{
         code::build_hashmap_characters_code_from_huffman_tree,
         tree::{Node, build_huffman_tree, count_frequencies},
     },
+    io::bit_writer::BitWriter,
 };
 
-pub fn compress(input_path: &str, output_path: &str) -> Result<()> {
+pub fn compress(input_path: &Path, output_path: &Path) -> Result<()> {
     let mut input_file_reader = BufReader::new(File::open(input_path)?);
     let mut output_file_writer = BitWriter::new(BufWriter::new(File::create(output_path)?));
 

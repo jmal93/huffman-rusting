@@ -1,7 +1,5 @@
 use std::{
-    fs::File,
-    io::{BufReader, BufWriter, Read, Write},
-    path::PathBuf,
+    fs::File, io::{BufReader, BufWriter, Read, Write}, path::{Path, PathBuf},
 };
 
 use huffman::compress;
@@ -73,7 +71,7 @@ fn file_aaabbc() -> std::io::Result<()> {
     let mut test_file = File::create(input_file)?;
     test_file.write_all(b"aaabbc")?;
 
-    compress(input_file, output_file)?;
+    compress(Path::new(input_file), Path::new(output_file))?;
 
     let compressed_file = File::open(output_file)?;
     let mut reader = TestBitReader::new(BufReader::new(compressed_file));
@@ -117,7 +115,7 @@ fn big_file() -> std::io::Result<()> {
     write_byte_to_file(&mut writer, b'e', 16);
     write_byte_to_file(&mut writer, b'f', 45);
 
-    compress(input_file, output_file)?;
+    compress(Path::new(input_file), Path::new(output_file))?;
 
     let compressed_file = File::open(output_file)?;
     let mut reader = TestBitReader::new(BufReader::new(compressed_file));
