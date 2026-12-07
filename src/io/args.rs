@@ -12,20 +12,23 @@ pub struct Config {
 }
 
 impl Config {
-    pub fn build(args: &[String]) -> Result<Config, &'static str> {
-        if args.len() < 3 || args.len() > 4 {
-            return Err("Usage: huffman <-c|-d> <input> [output_path]");
-        }
-
-        let option_process = match args[1].as_str() {
-            "-c" => Process::Compress,
-            "-d" => Process::Decompress,
-            _ => return Err("Invalid option. Use -c or -d"),
+    pub fn build(mut args: impl Iterator<Item = String>) -> Result<Config, &'static str> {
+        args.next();
+        let option_process = match args.next() {
+            Some(arg) => match arg.as_str() {
+                "-c" => Process::Compress,
+                "-d" => Process::Decompress,
+                _ => return Err("Invalid option. Use -c or -d"),
+            },
+            None => return Err("Invalid command usage"),
         };
 
-        let input_path = PathBuf::from(&args[2]);
+        let input_path = match args.next() {
+            Some(arg) => PathBuf::from(arg),
+            None => return Err("Invalid input path"),
+        };
 
-        let output_path = match args.get(3) {
+        let output_path = match args.next() {
             Some(path) => PathBuf::from(path).with_extension("huff"),
             None => input_path.with_extension("huff"),
         };
@@ -47,5 +50,39 @@ impl Config {
 
     pub fn get_output_path(&self) -> &PathBuf {
         &self.output_path
+    }
+}
+
+#[cfg(test)]
+mod build {
+    use super::*;
+
+    fn build(args: &[&str]) -> Result<Config, &'static str> {
+        Config::build(args.iter().map(|s| s.to_string()))
+    }
+
+    #[test]
+    fn success_default_output() {
+        let config = build(&["huffman", "-c", "input.txt"]).unwrap();
+
+        assert!(matches!(config.get_process(), Process::Compress));
+        assert_eq!(config.get_input_path(), &PathBuf::from("input.txt"));
+        assert_eq!(config.get_output_path(), &PathBuf::from("input.huff"));
+    }
+
+    #[test]
+    fn success_custom_output() {
+        let config = build(&["huffman", "-c", "input.txt", "result"]).unwrap();
+
+        assert!(matches!(config.get_process(), Process::Compress));
+        assert_eq!(config.get_input_path(), &PathBuf::from("input.txt"));
+        assert_eq!(config.get_output_path(), &PathBuf::from("result.huff"));
+    }
+
+    #[test]
+    fn failure_invalid_options() {
+        let result = build(&["huffman", "-f", "input.txt", "result"]);
+
+        assert!(matches!(result, Err("Invalid option. Use -c or -d")));
     }
 }
