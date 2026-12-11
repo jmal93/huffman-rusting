@@ -43,7 +43,12 @@ impl PartialOrd for Node {
     }
 }
 
-pub fn count_frequencies(reader: &mut impl Read) -> Result<MinHeap<Node>> {
+pub fn build_huffman_tree(reader: &mut impl Read) -> Option<Node> {
+    let frequencies = count_frequencies(reader).ok()?;
+    min_heap_node_to_huffman_tree(frequencies)
+}
+ 
+fn count_frequencies(reader: &mut impl Read) -> Result<MinHeap<Node>> {
     let mut frequencies = [0u64; 256];
     let mut buffer = [0u8; 8192];
 
@@ -73,7 +78,7 @@ pub fn count_frequencies(reader: &mut impl Read) -> Result<MinHeap<Node>> {
     Ok(heap)
 }
 
-pub fn build_huffman_tree(mut heap: MinHeap<Node>) -> Option<Node> {
+fn min_heap_node_to_huffman_tree(mut heap: MinHeap<Node>) -> Option<Node> {
     while heap.len() > 1 {
         let left = heap.pop().unwrap();
         let right = heap.pop().unwrap();
@@ -146,7 +151,7 @@ mod huffman {
             weight: 1,
         });
 
-        let root = build_huffman_tree(heap).unwrap();
+        let root = min_heap_node_to_huffman_tree(heap).unwrap();
 
         assert_eq!(root.weight(), 6);
 

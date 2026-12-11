@@ -7,7 +7,7 @@ use std::{
 use crate::{
     huffman::{
         code::build_hashmap_characters_code_from_huffman_tree,
-        tree::{Node, build_huffman_tree, count_frequencies},
+        tree::{Node, build_huffman_tree},
     },
     io::bit_writer::BitWriter,
 };
@@ -16,8 +16,7 @@ pub fn compress(input_path: &Path, output_path: &Path) -> Result<()> {
     let mut input_file_reader = BufReader::new(File::open(input_path)?);
     let mut output_file_writer = BitWriter::new(BufWriter::new(File::create(output_path)?));
 
-    let frequencies = count_frequencies(&mut input_file_reader)?;
-    let tree = build_huffman_tree(frequencies).unwrap();
+    let tree = build_huffman_tree(&mut input_file_reader).unwrap();
 
     input_file_reader.rewind()?;
 

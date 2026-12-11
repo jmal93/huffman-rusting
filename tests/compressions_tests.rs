@@ -77,11 +77,11 @@ fn file_aaabbc() -> std::io::Result<()> {
     let mut reader = TestBitReader::new(BufReader::new(compressed_file));
 
     // huffman tree
-    assert_eq!(reader.read_bits(2)?, 0b0000_0001);
+    assert_eq!(reader.read_bits(2)?, 0b01);
     assert_eq!(reader.read_byte()?, 0b0110_0001);
-    assert_eq!(reader.read_bits(2)?, 0b0000_0001);
+    assert_eq!(reader.read_bits(2)?, 0b01);
     assert_eq!(reader.read_byte()?, 0b0110_0011);
-    assert_eq!(reader.read_bits(1)?, 0b0000_0001);
+    assert_eq!(reader.read_bits(1)?, 0b1);
     assert_eq!(reader.read_byte()?, 0b0110_0010);
 
     for _ in 0..3 {
